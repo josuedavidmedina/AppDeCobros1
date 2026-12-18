@@ -1,0 +1,6 @@
+{
+  "name": "Gestión de Préstamos y Cobros",
+  "description": "Sistema completo para administración de préstamos, cobranza y auditoría con planilla visual de recolección de tarjetas físicas para la secretaria.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

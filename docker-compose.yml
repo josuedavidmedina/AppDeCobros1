@@ -1,0 +1,33 @@
+version: '3.8'
+
+services:
+  # Servidor Central de la Aplicación (API + Frontend)
+  app:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    ports:
+      - "3000:3000"
+    environment:
+      - NODE_ENV=production
+      - DATABASE_URL=postgresql://postgres:db_pass123@db:5432/prestamos_db
+    depends_on:
+      - db
+
+  # Base de Datos PostgreSQL de Producción
+  db:
+    image: postgres:15-alpine
+    restart: always
+    environment:
+      - POSTGRES_USER=postgres
+      - POSTGRES_PASSWORD=db_pass123
+      - POSTGRES_DB=prestamos_db
+    ports:
+      - "5432:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+      # Sembrar las tablas automáticamente en el primer arranque
+      - ./schema.sql:/docker-entrypoint-initdb.d/1-schema.sql
+
+volumes:
+  pgdata:
