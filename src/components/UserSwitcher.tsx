@@ -4,8 +4,8 @@
  */
 
 import React from 'react';
-import { User, UserRole } from '../types.js';
-import { Shield, Key, Eye, UserCheck, RefreshCw, AlertCircle } from 'lucide-react';
+import { User, UserRole } from '../types.ts';
+import { Shield, Key, UserCheck, RefreshCw } from 'lucide-react';
 
 interface UserSwitcherProps {
   currentUser: User;
@@ -59,11 +59,11 @@ export default function UserSwitcher({ currentUser, onUserChange, users, onReset
             <h1 className="text-xl font-bold text-gray-900 tracking-tight font-sans flex items-center gap-2">
               CrediControl
               <span className="text-[10px] bg-emerald-100 text-emerald-800 font-mono px-2 py-0.5 rounded-md border border-emerald-200">
-                Python 3.10 API
+                Web App Estática
               </span>
             </h1>
             <p className="text-xs text-gray-500 font-sans">
-              Gestión de Préstamos y Cobranza Comercial &bull; Engine Python
+              Gestión de Préstamos y Cobranza Comercial &bull; Modo Navegador
             </p>
           </div>
         </div>

@@ -4,10 +4,18 @@
  */
 
 import React, { useState, useEffect } from 'react';
-import { User, Client, Loan, Payment, AuditLog } from './types.js';
+import { User, Client, Loan, Payment, AuditLog } from './types.ts';
 import UserSwitcher from './components/UserSwitcher.tsx';
 import AdminPanel from './components/AdminPanel.tsx';
 import { ArrowRightLeft } from 'lucide-react';
+import {
+  getAudits,
+  getClients,
+  getLoans,
+  getPayments,
+  getUsers,
+  resetDatabase,
+} from './services/localStore.ts';
 
 export default function App() {
   // Application Data States
@@ -22,69 +30,46 @@ export default function App() {
   const [loading, setLoading] = useState(true);
   const [isResetting, setIsResetting] = useState(false);
 
-  // Load all data from API
+  // Load all data from localStorage store
   const refreshAllData = async (userContext?: User) => {
     const activeUser = userContext || currentUser;
     if (!activeUser) return;
 
     try {
-      // Parallel fetches for speed and efficiency
-      const [clientsRes, loansRes, paymentsRes, usersRes] = await Promise.all([
-        fetch('/api/clients'),
-        fetch('/api/loans'),
-        fetch('/api/payments'),
-        fetch('/api/users')
-      ]);
+      setClients(getClients());
+      setLoans(getLoans());
+      setPayments(getPayments());
+      setSystemUsers(getUsers());
 
-      const fetchedClients = await clientsRes.json();
-      const fetchedLoans = await loansRes.json();
-      const fetchedPayments = await paymentsRes.json();
-      const fetchedUsers = await usersRes.json();
-
-      setClients(fetchedClients);
-      setLoans(fetchedLoans);
-      setPayments(fetchedPayments);
-      setSystemUsers(fetchedUsers);
-
-      // Audits are only accessible if Administrador
       if (activeUser.role === 'administrador') {
-        const auditsRes = await fetch(`/api/audits?userId=${activeUser.id}`);
-        if (auditsRes.ok) {
-          const fetchedAudits = await auditsRes.json();
-          setAudits(fetchedAudits);
-        }
+        setAudits(getAudits(activeUser.id));
       } else {
         setAudits([]);
       }
     } catch (e) {
-      console.error('Error fetching full-stack data:', e);
+      console.error('Error loading local data:', e);
     }
   };
 
   // Initial Boot loader
   useEffect(() => {
-    const bootstrap = async () => {
-      try {
-        // Fetch all users to find our primary login candidates
-        const res = await fetch('/api/users');
-        if (res.ok) {
-          const users = await res.json();
-          const filteredUsers = users.filter((u: User) => u.role !== 'cobrador');
-          setSystemUsers(filteredUsers);
-          
-          // Default log in as the first Administrator (Andrés Mendoza) or Secretary
-          const admin = filteredUsers.find((u: User) => u.role === 'administrador') || filteredUsers[0];
-          setCurrentUser(admin);
-          await refreshAllData(admin);
-        }
-      } catch (e) {
-        console.error('Bootstrapping error:', e);
-      } finally {
-        setLoading(false);
-      }
-    };
+    try {
+      const users = getUsers();
+      const filteredUsers = users.filter((u: User) => u.role !== 'cobrador');
+      setSystemUsers(users);
 
-    bootstrap();
+      const admin =
+        filteredUsers.find((u: User) => u.role === 'administrador') ||
+        filteredUsers[0];
+      if (admin) {
+        setCurrentUser(admin);
+        refreshAllData(admin);
+      }
+    } catch (e) {
+      console.error('Bootstrapping error:', e);
+    } finally {
+      setLoading(false);
+    }
   }, []);
 
   // Sync role changes and auto-adjust view settings
@@ -100,19 +85,16 @@ export default function App() {
     }
     setIsResetting(true);
     try {
-      const res = await fetch('/api/reset', { method: 'POST' });
-      if (res.ok) {
-        // Re-auth defaults to Andrés Mendoza
-        const freshUsersRes = await fetch('/api/users');
-        const freshUsers = await freshUsersRes.json();
-        const filteredUsers = freshUsers.filter((u: User) => u.role !== 'cobrador');
-        const admin = filteredUsers.find((u: User) => u.role === 'administrador') || filteredUsers[0];
-        
+      resetDatabase();
+      const freshUsers = getUsers();
+      const filteredUsers = freshUsers.filter((u: User) => u.role !== 'cobrador');
+      const admin =
+        filteredUsers.find((u: User) => u.role === 'administrador') ||
+        filteredUsers[0];
+
+      if (admin) {
         setCurrentUser(admin);
         await refreshAllData(admin);
-        
-        // Brief success feedback
-        alert('Base de datos restablecida correctamente a los valores semilla.');
       }
     } catch (e) {
       console.error(e);
@@ -190,11 +172,11 @@ export default function App() {
           <div className="flex items-center gap-2">
             <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse" />
             <p className="text-gray-500">
-              CrediControl &copy; {new Date().getFullYear()} &bull; Backend Server: <span className="font-semibold text-emerald-700">Python 3.10 REST Service (Puerto 5000)</span>
+              CrediControl &copy; {new Date().getFullYear()} &bull; Almacenamiento: <span className="font-semibold text-emerald-700">LocalStorage del Navegador</span>
             </p>
           </div>
           <div className="flex items-center gap-4 text-[11px]">
-            <span className="text-emerald-700 font-medium bg-emerald-50 px-2 py-0.5 rounded border border-emerald-100">🐍 Motor Python Activo</span>
+            <span className="text-emerald-700 font-medium bg-emerald-50 px-2 py-0.5 rounded border border-emerald-100">Compatible con GitHub Pages</span>
             <div className="border-l border-gray-200 h-3" />
             <span className="text-gray-500 font-semibold">Módulo Administrativo</span>
           </div>

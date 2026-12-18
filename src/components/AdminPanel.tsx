@@ -4,13 +4,27 @@
  */
 
 import React, { useState, useEffect } from 'react';
-import { User, Client, Loan, Payment, AuditLog, PaymentFrequency } from '../types.js';
+import { User, Client, Loan, Payment, AuditLog, PaymentFrequency } from '../types.ts';
 import { 
   Users, DollarSign, Activity, FileText, CheckCircle, AlertTriangle, 
   Trash2, UserPlus, FilePlus, CreditCard, Search, ArrowUpRight, 
   ToggleLeft, ToggleRight, Edit, AlertCircle, TrendingUp, Calendar, MapPin, Phone,
   Check, ChevronDown, ChevronUp, BookOpen, Printer
 } from 'lucide-react';
+import {
+  approveLoan,
+  createClient,
+  createUser,
+  deleteClient,
+  deleteLoan,
+  getReportsSummary,
+  registerPayment,
+  toggleClientStatus,
+  toggleLoanStatus,
+  toggleUserStatus,
+  updateClient,
+  updateLoanCollector,
+} from '../services/localStore.ts';
 
 interface AdminPanelProps {
   currentUser: User;
@@ -121,70 +135,45 @@ export default function AdminPanel({
     }
 
     try {
-      const res = await fetch('/api/payments', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          loanId,
-          userId: currentUser.id,
-          amountPaid: amount,
-          notes: notes || 'Recolecta semanal de tarjeta física'
-        })
+      registerPayment({
+        loanId,
+        userId: currentUser.id,
+        amountPaid: amount,
+        notes: notes || 'Recolecta semanal de tarjeta física',
       });
-
-      if (res.ok) {
-        setExpandingLoanId(null);
-        setRecolectaAmount('');
-        setRecolectaNotes('Recolecta semanal de tarjeta física');
-        setSuccessNotification('¡Abono registrado con éxito en la tarjeta!');
-        setTimeout(() => setSuccessNotification(null), 4000);
-        onRefresh();
-      } else {
-        const err = await res.json();
-        alert(err.error || 'Error al registrar el cobro en la tarjeta.');
-      }
+      setExpandingLoanId(null);
+      setRecolectaAmount('');
+      setRecolectaNotes('Recolecta semanal de tarjeta física');
+      setSuccessNotification('¡Abono registrado con éxito en la tarjeta!');
+      setTimeout(() => setSuccessNotification(null), 4000);
+      onRefresh();
     } catch (e) {
-      console.error(e);
-      alert('Ocurrió un error de red al intentar registrar el cobro.');
+      const msg = e instanceof Error ? e.message : 'Error al registrar el cobro en la tarjeta.';
+      alert(msg);
     }
   };
 
   // Assign or change collector for a loan
   const handleAssignCollector = async (loanId: string, collectorId: string) => {
     try {
-      const res = await fetch(`/api/loans/${loanId}/collector`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          userId: currentUser.id,
-          collectorId: collectorId || null
-        })
-      });
-      if (res.ok) {
-        setSuccessNotification('¡Cobrador asignado exitosamente a la tarjeta!');
-        setTimeout(() => setSuccessNotification(null), 3000);
-        onRefresh();
-      } else {
-        const err = await res.json();
-        alert(err.error || 'Error al asignar cobrador.');
-      }
+      updateLoanCollector(loanId, currentUser.id, collectorId || null);
+      setSuccessNotification('¡Cobrador asignado exitosamente a la tarjeta!');
+      setTimeout(() => setSuccessNotification(null), 3000);
+      onRefresh();
     } catch (e) {
-      console.error(e);
-      alert('Error de red al intentar asignar cobrador.');
+      const msg = e instanceof Error ? e.message : 'Error al asignar cobrador.';
+      alert(msg);
     }
   };
 
   // Load summary reports if admin
   useEffect(() => {
     if (isAdmin) {
-      fetch(`/api/reports/summary?userId=${currentUser.id}`)
-        .then(res => res.json())
-        .then(data => {
-          if (!data.error) {
-            setSummary(data);
-          }
-        })
-        .catch(err => console.error('Error fetching summary:', err));
+      try {
+        setSummary(getReportsSummary(currentUser.id));
+      } catch (err) {
+        console.error('Error computing summary:', err);
+      }
     }
   }, [isAdmin, currentUser.id, loans, payments]);
 
@@ -204,64 +193,42 @@ export default function AdminPanel({
     }
 
     try {
-      let url = '/api/clients';
-      let method = 'POST';
-      let body: any = {
-        name: clientName,
-        phone: clientPhone,
-        address: clientAddress,
-        createdBy: currentUser.id
-      };
-
       if (editingClient) {
-        url = `/api/clients/${editingClient.id}`;
-        method = 'PUT';
-        body = {
+        updateClient(editingClient.id, {
           name: clientName,
           phone: clientPhone,
           address: clientAddress,
-          updatedBy: currentUser.id
-        };
-      }
-
-      const res = await fetch(url, {
-        method,
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(body)
-      });
-
-      if (res.ok) {
-        setClientName('');
-        setClientPhone('');
-        setClientAddress('');
-        setEditingClient(null);
-        setShowClientForm(false);
-        onRefresh();
+          updatedBy: currentUser.id,
+        });
       } else {
-        const err = await res.json();
-        alert(err.error || 'Error al guardar cliente.');
+        createClient({
+          name: clientName,
+          phone: clientPhone,
+          address: clientAddress,
+          createdBy: currentUser.id,
+        });
       }
+
+      setClientName('');
+      setClientPhone('');
+      setClientAddress('');
+      setEditingClient(null);
+      setShowClientForm(false);
+      onRefresh();
     } catch (e) {
-      console.error(e);
+      const msg = e instanceof Error ? e.message : 'Error al guardar cliente.';
+      alert(msg);
     }
   };
 
   // Toggle Client Active Status
   const handleClientToggle = async (clientId: string) => {
     try {
-      const res = await fetch(`/api/clients/${clientId}/toggle`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ userId: currentUser.id })
-      });
-      if (res.ok) {
-        onRefresh();
-      } else {
-        const err = await res.json();
-        alert(err.error);
-      }
+      toggleClientStatus(clientId, currentUser.id);
+      onRefresh();
     } catch (e) {
-      console.error(e);
+      const msg = e instanceof Error ? e.message : 'Error al actualizar estado del cliente.';
+      alert(msg);
     }
   };
 
@@ -271,19 +238,11 @@ export default function AdminPanel({
       return;
     }
     try {
-      const res = await fetch(`/api/clients/${clientId}`, {
-        method: 'DELETE',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ userId: currentUser.id })
-      });
-      if (res.ok) {
-        onRefresh();
-      } else {
-        const err = await res.json();
-        alert(err.error);
-      }
+      deleteClient(clientId, currentUser.id);
+      onRefresh();
     } catch (e) {
-      console.error(e);
+      const msg = e instanceof Error ? e.message : 'Error al eliminar cliente.';
+      alert(msg);
     }
   };
 
@@ -296,30 +255,21 @@ export default function AdminPanel({
     }
 
     try {
-      const res = await fetch('/api/loans', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          clientId: loanClientId,
-          approvedBy: currentUser.id,
-          amount: Number(loanAmount),
-          interestRate: Number(loanInterestRate),
-          frequency: loanFrequency
-        })
+      approveLoan({
+        clientId: loanClientId,
+        approvedBy: currentUser.id,
+        amount: Number(loanAmount),
+        interestRate: Number(loanInterestRate),
+        frequency: loanFrequency,
       });
-
-      if (res.ok) {
-        setLoanClientId('');
-        setLoanAmount('');
-        setLoanInterestRate('20');
-        setShowLoanForm(false);
-        onRefresh();
-      } else {
-        const err = await res.json();
-        alert(err.error);
-      }
+      setLoanClientId('');
+      setLoanAmount('');
+      setLoanInterestRate('20');
+      setShowLoanForm(false);
+      onRefresh();
     } catch (e) {
-      console.error(e);
+      const msg = e instanceof Error ? e.message : 'Error al aprobar préstamo.';
+      alert(msg);
     }
   };
 
@@ -329,38 +279,22 @@ export default function AdminPanel({
       return;
     }
     try {
-      const res = await fetch(`/api/loans/${loanId}`, {
-        method: 'DELETE',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ userId: currentUser.id })
-      });
-      if (res.ok) {
-        onRefresh();
-      } else {
-        const err = await res.json();
-        alert(err.error);
-      }
+      deleteLoan(loanId, currentUser.id);
+      onRefresh();
     } catch (e) {
-      console.error(e);
+      const msg = e instanceof Error ? e.message : 'Error al eliminar préstamo.';
+      alert(msg);
     }
   };
 
   // Change loan status (e.g., Active vs Overdue/Mora)
   const handleLoanStatusChange = async (loanId: string, status: 'activo' | 'mora' | 'pagado') => {
     try {
-      const res = await fetch(`/api/loans/${loanId}/toggle`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ userId: currentUser.id, status })
-      });
-      if (res.ok) {
-        onRefresh();
-      } else {
-        const err = await res.json();
-        alert(err.error);
-      }
+      toggleLoanStatus(loanId, currentUser.id, status);
+      onRefresh();
     } catch (e) {
-      console.error(e);
+      const msg = e instanceof Error ? e.message : 'Error al actualizar estado del préstamo.';
+      alert(msg);
     }
   };
 
@@ -373,29 +307,20 @@ export default function AdminPanel({
     }
 
     try {
-      const res = await fetch('/api/payments', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          loanId: payLoanId,
-          userId: currentUser.id,
-          amountPaid: Number(payAmount),
-          notes: payNotes
-        })
+      registerPayment({
+        loanId: payLoanId,
+        userId: currentUser.id,
+        amountPaid: Number(payAmount),
+        notes: payNotes,
       });
-
-      if (res.ok) {
-        setPayLoanId('');
-        setPayAmount('');
-        setPayNotes('');
-        setShowPaymentForm(false);
-        onRefresh();
-      } else {
-        const err = await res.json();
-        alert(err.error);
-      }
+      setPayLoanId('');
+      setPayAmount('');
+      setPayNotes('');
+      setShowPaymentForm(false);
+      onRefresh();
     } catch (e) {
-      console.error(e);
+      const msg = e instanceof Error ? e.message : 'Error al registrar pago.';
+      alert(msg);
     }
   };
 
@@ -408,49 +333,32 @@ export default function AdminPanel({
     }
 
     try {
-      const res = await fetch('/api/users', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          name: userName,
-          email: userEmail,
-          role: userRole,
-          phone: userPhone,
-          adminId: currentUser.id
-        })
+      createUser({
+        name: userName,
+        email: userEmail,
+        role: userRole,
+        phone: userPhone,
+        adminId: currentUser.id,
       });
-
-      if (res.ok) {
-        setUserName('');
-        setUserEmail('');
-        setUserPhone('');
-        setShowUserForm(false);
-        onRefresh();
-      } else {
-        const err = await res.json();
-        alert(err.error);
-      }
+      setUserName('');
+      setUserEmail('');
+      setUserPhone('');
+      setShowUserForm(false);
+      onRefresh();
     } catch (e) {
-      console.error(e);
+      const msg = e instanceof Error ? e.message : 'Error al crear usuario.';
+      alert(msg);
     }
   };
 
   // Toggle User Active Status (Admin only)
   const handleUserToggle = async (targetUserId: string) => {
     try {
-      const res = await fetch(`/api/users/${targetUserId}/toggle`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ adminId: currentUser.id })
-      });
-      if (res.ok) {
-        onRefresh();
-      } else {
-        const err = await res.json();
-        alert(err.error);
-      }
+      toggleUserStatus(targetUserId, currentUser.id);
+      onRefresh();
     } catch (e) {
-      console.error(e);
+      const msg = e instanceof Error ? e.message : 'Error al cambiar estado del usuario.';
+      alert(msg);
     }
   };
 
@@ -588,8 +496,8 @@ export default function AdminPanel({
                 <span className="relative inline-flex rounded-full h-3 w-3 bg-emerald-500"></span>
               </span>
               <div>
-                <p className="text-[10px] font-bold text-emerald-800 uppercase leading-none">Servidor Central</p>
-                <p className="text-[11px] font-bold text-emerald-950 font-mono pt-0.5">Sincronizado &bull; En línea</p>
+                <p className="text-[10px] font-bold text-emerald-800 uppercase leading-none">Almacenamiento Local</p>
+                <p className="text-[11px] font-bold text-emerald-950 font-mono pt-0.5">Sincronizado &bull; En navegador</p>
               </div>
             </div>
           </div>
